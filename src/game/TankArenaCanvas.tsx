@@ -116,6 +116,7 @@ interface TankArenaCanvasProps {
   gameStatus: GameStatus;
   roundSeed: number;
   touchMoveVectorRef: React.MutableRefObject<{ x: number; y: number }>;
+  touchFireHeldRef: React.MutableRefObject<boolean>;
   touchFireTriggerRef: React.MutableRefObject<boolean>;
   onHudUpdate: (snapshot: HudSnapshot) => void;
   onFlashcard: (data: FlashcardData) => void;
@@ -201,6 +202,7 @@ export const TankArenaCanvas: React.FC<TankArenaCanvasProps> = ({
   gameStatus,
   roundSeed,
   touchMoveVectorRef,
+  touchFireHeldRef,
   touchFireTriggerRef,
   onHudUpdate,
   onFlashcard,
@@ -243,6 +245,7 @@ export const TankArenaCanvas: React.FC<TankArenaCanvasProps> = ({
     mouseX: number;
     mouseY: number;
     hasPointerMoved: boolean;
+    aimMode: 'forward' | 'mouse' | 'touchSpot';
     roundEnded: boolean;
   }>({
     score: 0,
@@ -303,6 +306,7 @@ export const TankArenaCanvas: React.FC<TankArenaCanvasProps> = ({
     mouseX: WORLD_WIDTH * 0.65,
     mouseY: WORLD_HEIGHT / 2,
     hasPointerMoved: false,
+    aimMode: 'forward',
     roundEnded: false,
   });
 
@@ -477,6 +481,11 @@ export const TankArenaCanvas: React.FC<TankArenaCanvasProps> = ({
     sim.hitstopTimer = 0;
     sim.shakeTimer = 0;
     sim.roundEnded = false;
+    sim.aimMode = 'forward';
+    sim.hasPointerMoved = false;
+    touchMoveVectorRef.current = { x: 0, y: 0 };
+    touchFireHeldRef.current = false;
+    touchFireTriggerRef.current = false;
     sim.tracks = [];
     sim.floatingTexts = [];
     for (const b of sim.bullets) b.active = false;
@@ -528,6 +537,9 @@ export const TankArenaCanvas: React.FC<TankArenaCanvasProps> = ({
     const handleBlur = () => {
       simRef.current.heldKeys.clear();
       simRef.current.justPressedShoot = false;
+      touchMoveVectorRef.current = { x: 0, y: 0 };
+      touchFireHeldRef.current = false;
+      touchFireTriggerRef.current = false;
     };
 
     window.addEventListener('keydown', handleKeyDown);
@@ -653,12 +665,13 @@ export const TankArenaCanvas: React.FC<TankArenaCanvasProps> = ({
 
       const moveLen = Math.hypot(moveX, moveY);
       if (moveLen > 0.01) {
-        const nx = moveX / Math.max(1, moveLen);
-        const ny = moveY / Math.max(1, moveLen);
-        sim.player.x += nx * sim.player.speed * dt;
-        sim.player.y += ny * sim.player.speed * dt;
+        const speedFactor = Math.min(1, moveLen);
+        const nx = moveX / moveLen;
+        const ny = moveY / moveLen;
+        sim.player.x += nx * sim.player.speed * speedFactor * dt;
+        sim.player.y += ny * sim.player.speed * speedFactor * dt;
         sim.player.bodyAngle = Math.atan2(ny, nx);
-        if (!sim.hasPointerMoved) {
+        if (sim.aimMode === 'forward') {
           sim.player.turretAngle = sim.player.bodyAngle;
         }
         resolveEntityObstacles(sim.player);
@@ -676,7 +689,7 @@ export const TankArenaCanvas: React.FC<TankArenaCanvasProps> = ({
         }
       }
 
-      if (sim.hasPointerMoved) {
+      if (sim.aimMode === 'mouse') {
         sim.player.turretAngle = Math.atan2(
           sim.mouseY - sim.player.y,
           sim.mouseX - sim.player.x,
@@ -688,8 +701,15 @@ export const TankArenaCanvas: React.FC<TankArenaCanvasProps> = ({
       if (sim.player.invulnTimer > 0) sim.player.invulnTimer = Math.max(0, sim.player.invulnTimer - dt);
       if (sim.player.hitFlashTimer > 0) sim.player.hitFlashTimer = Math.max(0, sim.player.hitFlashTimer - dt);
 
-      // Firing
-      const wantsShoot = sim.justPressedShoot || touchFireTriggerRef.current;
+      // Firing (supports keyboard Space, mouse click, canvas tap-to-aim, and touch Fire button hold)
+      const usingVirtualFire = touchFireTriggerRef.current || touchFireHeldRef.current;
+      if (usingVirtualFire && sim.aimMode !== 'mouse') {
+        sim.aimMode = 'forward';
+        sim.player.turretAngle = sim.player.bodyAngle;
+      }
+
+      const wantsShoot =
+        sim.justPressedShoot || touchFireTriggerRef.current || touchFireHeldRef.current;
       sim.justPressedShoot = false;
       touchFireTriggerRef.current = false;
 
@@ -1381,26 +1401,64 @@ export const TankArenaCanvas: React.FC<TankArenaCanvasProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const updatePointerCoords = (clientX: number, clientY: number) => {
+  const updatePointerCoords = (
+    clientX: number,
+    clientY: number,
+    pointerType: string,
+  ) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
-    const scaleX = WORLD_WIDTH / rect.width;
-    const scaleY = WORLD_HEIGHT / rect.height;
-    simRef.current.mouseX = clamp((clientX - rect.left) * scaleX, 0, WORLD_WIDTH);
-    simRef.current.mouseY = clamp((clientY - rect.top) * scaleY, 0, WORLD_HEIGHT);
-    simRef.current.hasPointerMoved = true;
+    const worldAspect = WORLD_WIDTH / WORLD_HEIGHT;
+    const rectAspect = rect.width / Math.max(1, rect.height);
+
+    let renderW = rect.width;
+    let renderH = rect.height;
+    let offsetX = 0;
+    let offsetY = 0;
+
+    if (rectAspect > worldAspect) {
+      renderW = rect.height * worldAspect;
+      offsetX = (rect.width - renderW) / 2;
+    } else {
+      renderH = rect.width / worldAspect;
+      offsetY = (rect.height - renderH) / 2;
+    }
+
+    simRef.current.mouseX = clamp(
+      ((clientX - rect.left - offsetX) / Math.max(1, renderW)) * WORLD_WIDTH,
+      0,
+      WORLD_WIDTH,
+    );
+    simRef.current.mouseY = clamp(
+      ((clientY - rect.top - offsetY) / Math.max(1, renderH)) * WORLD_HEIGHT,
+      0,
+      WORLD_HEIGHT,
+    );
+
+    if (pointerType === 'mouse') {
+      simRef.current.hasPointerMoved = true;
+      simRef.current.aimMode = 'mouse';
+    } else {
+      simRef.current.hasPointerMoved = false;
+      simRef.current.aimMode = 'touchSpot';
+      simRef.current.player.turretAngle = Math.atan2(
+        simRef.current.mouseY - simRef.current.player.y,
+        simRef.current.mouseX - simRef.current.player.x,
+      );
+    }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (statusRef.current !== 'PLAYING') return;
-    updatePointerCoords(e.clientX, e.clientY);
+    if (e.pointerType === 'touch' && e.buttons === 0) return;
+    updatePointerCoords(e.clientX, e.clientY, e.pointerType);
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (statusRef.current !== 'PLAYING') return;
-    updatePointerCoords(e.clientX, e.clientY);
-    if (e.button === 0 || e.pointerType === 'touch') {
+    updatePointerCoords(e.clientX, e.clientY, e.pointerType);
+    if (e.button === 0 || e.pointerType === 'touch' || e.pointerType === 'pen') {
       simRef.current.justPressedShoot = true;
     }
   };
@@ -1412,7 +1470,8 @@ export const TankArenaCanvas: React.FC<TankArenaCanvasProps> = ({
       height={WORLD_HEIGHT}
       onPointerMove={handlePointerMove}
       onPointerDown={handlePointerDown}
-      className="w-full h-full object-contain select-none cursor-crosshair block"
+      onContextMenu={(e) => e.preventDefault()}
+      className="w-full h-full object-contain touch-none select-none cursor-crosshair block"
     />
   );
 };

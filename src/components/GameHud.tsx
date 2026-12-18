@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pause, Trophy, Volume2, VolumeX, Speaker } from 'lucide-react';
+import { Gamepad2, Pause, Speaker, Trophy, Volume2, VolumeX } from 'lucide-react';
 import { FlashcardData, HudSnapshot } from '../types/game';
 import { soundEngine } from '../utils/audio';
 import { formatDuration } from '../utils/storage';
@@ -8,6 +8,8 @@ interface GameHudProps {
   hud: HudSnapshot;
   flashcard: FlashcardData | null;
   isMuted: boolean;
+  showTouchControls: boolean;
+  onToggleTouchControls: () => void;
   onToggleMute: () => void;
   onPause: () => void;
   onOpenLeaderboard: () => void;
@@ -17,6 +19,8 @@ export const GameHud: React.FC<GameHudProps> = ({
   hud,
   flashcard,
   isMuted,
+  showTouchControls,
+  onToggleTouchControls,
   onToggleMute,
   onPause,
   onOpenLeaderboard,
@@ -99,14 +103,29 @@ export const GameHud: React.FC<GameHudProps> = ({
           </button>
         </div>
 
-        {/* Top-Right: Audio, Pause, Leaderboard */}
-        <div className="pointer-events-auto flex items-center gap-2">
+        {/* Top-Right: Touch Toggle, Audio, Pause, Leaderboard */}
+        <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            onClick={onToggleTouchControls}
+            aria-label={showTouchControls ? 'Sembunyikan tombol sentuh' : 'Tampilkan tombol sentuh'}
+            title={showTouchControls ? 'Sembunyikan tombol sentuh' : 'Tampilkan tombol sentuh'}
+            className={`h-10 px-2.5 sm:px-3 rounded-xl border flex items-center gap-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              showTouchControls
+                ? 'bg-[#1D3B2B] border-[#E5A93C]/60 text-[#E5A93C]'
+                : 'bg-[#0F1F16]/95 hover:bg-[#1C3627] border-[#C9A96E]/30 text-[#D6D3CD]'
+            }`}
+          >
+            <Gamepad2 className="w-4 h-4" />
+            <span className="hidden md:inline">Sentuh</span>
+          </button>
+
           <button
             type="button"
             onClick={onToggleMute}
             aria-label={isMuted ? 'Aktifkan audio' : 'Bisukan audio'}
             title={isMuted ? 'Aktifkan audio' : 'Bisukan audio'}
-            className="h-10 px-3 rounded-xl bg-[#0F1F16]/95 hover:bg-[#1C3627] border border-[#C9A96E]/30 text-[#F5F2EB] flex items-center gap-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="h-10 px-2.5 sm:px-3 rounded-xl bg-[#0F1F16]/95 hover:bg-[#1C3627] border border-[#C9A96E]/30 text-[#F5F2EB] flex items-center gap-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             {isMuted ? (
               <VolumeX className="w-4 h-4 text-[#FCA5A5]" />
@@ -120,7 +139,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             type="button"
             onClick={onPause}
             aria-label="Jeda permainan"
-            className="h-10 px-3 rounded-xl bg-[#0F1F16]/95 hover:bg-[#1C3627] border border-[#C9A96E]/30 text-[#F5F2EB] flex items-center gap-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="h-10 px-2.5 sm:px-3 rounded-xl bg-[#0F1F16]/95 hover:bg-[#1C3627] border border-[#C9A96E]/30 text-[#F5F2EB] flex items-center gap-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <Pause className="w-4 h-4 text-[#E5A93C]" />
             <span className="hidden sm:inline">Jeda</span>
@@ -130,7 +149,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             type="button"
             onClick={onOpenLeaderboard}
             aria-label="Buka papan peringkat"
-            className="h-10 px-3 rounded-xl bg-[#0F1F16]/95 hover:bg-[#1C3627] border border-[#C9A96E]/30 text-[#F5F2EB] flex items-center gap-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="h-10 px-2.5 sm:px-3 rounded-xl bg-[#0F1F16]/95 hover:bg-[#1C3627] border border-[#C9A96E]/30 text-[#F5F2EB] flex items-center gap-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <Trophy className="w-4 h-4 text-[#E5A93C]" />
             <span className="hidden sm:inline">Peringkat</span>
@@ -146,7 +165,7 @@ export const GameHud: React.FC<GameHudProps> = ({
       )}
 
       {/* Bottom Area: Anti-frustration 1.5s Mini Flashcard */}
-      <div className="flex items-end justify-center pb-1">
+      <div className={`flex items-end justify-center ${showTouchControls ? 'pb-28 sm:pb-3' : 'pb-1'}`}>
         {flashcard && (
           <div className="bg-[#0F1F16]/95 border border-[#34D399]/55 rounded-xl px-4 py-2.5 shadow-xl flex items-center gap-4 max-w-md transition-opacity duration-150">
             <div className="w-12 h-12 rounded-lg bg-[#FFFBEB] text-[#111827] flex items-center justify-center font-sundanese text-3xl font-bold shrink-0 border border-[#C9A96E]">

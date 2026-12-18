@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Crosshair, ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from 'lucide-react';
 import { DictionaryModal } from './components/DictionaryModal';
 import { EndRoundModal } from './components/EndRoundModal';
 import { GameHud } from './components/GameHud';
@@ -7,6 +6,7 @@ import { LeaderboardModal } from './components/LeaderboardModal';
 import { PauseModal } from './components/PauseModal';
 import { TeacherMenuModal } from './components/TeacherMenuModal';
 import { TitleOverlay } from './components/TitleOverlay';
+import { TouchControls } from './components/TouchControls';
 import { AKSARA_ITEMS, WAVE_META } from './data/sundaneseScript';
 import { TankArenaCanvas } from './game/TankArenaCanvas';
 import {
@@ -52,9 +52,17 @@ export default function App() {
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [showDictionary, setShowDictionary] = useState(false);
   const [showTeacherMenu, setShowTeacherMenu] = useState(false);
+  const [showTouchControls, setShowTouchControls] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      window.matchMedia('(any-pointer: coarse)').matches ||
+      navigator.maxTouchPoints > 0
+    );
+  });
 
   const flashcardTimerRef = useRef<number | null>(null);
   const touchMoveVectorRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const touchFireHeldRef = useRef<boolean>(false);
   const touchFireTriggerRef = useRef<boolean>(false);
 
   const clearFlashcardTimer = useCallback(() => {
@@ -179,12 +187,18 @@ export default function App() {
   ]);
 
   useEffect(() => {
+    const onFirstTouchPointer = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') {
+        setShowTouchControls(true);
+      }
+    };
+    window.addEventListener('pointerdown', onFirstTouchPointer, { passive: true });
+    return () => window.removeEventListener('pointerdown', onFirstTouchPointer);
+  }, []);
+
+  useEffect(() => {
     return () => clearFlashcardTimer();
   }, [clearFlashcardTimer]);
-
-  const setTouchAxis = (x: number, y: number) => {
-    touchMoveVectorRef.current = { x, y };
-  };
 
   return (
     <main className="relative w-screen h-screen bg-[#0B1710] flex items-center justify-center overflow-hidden select-none">
@@ -200,6 +214,7 @@ export default function App() {
           }
           roundSeed={roundSeed}
           touchMoveVectorRef={touchMoveVectorRef}
+          touchFireHeldRef={touchFireHeldRef}
           touchFireTriggerRef={touchFireTriggerRef}
           onHudUpdate={handleHudUpdate}
           onFlashcard={handleFlashcard}
@@ -223,78 +238,25 @@ export default function App() {
           hud={hud}
           flashcard={flashcard}
           isMuted={isMuted}
+          showTouchControls={showTouchControls}
+          onToggleTouchControls={() => setShowTouchControls((prev) => !prev)}
           onToggleMute={handleToggleMute}
           onPause={() => setGameStatus('PAUSED')}
           onOpenLeaderboard={() => setShowLeaderboard(true)}
         />
       )}
 
-      {/* Touch D-Pad & Shoot Buttons (Visible on Coarse Pointer / Touch Devices) */}
+      {/* 360-degree Virtual Joystick & Rapid-Fire Touch Controls */}
       {gameStatus === 'PLAYING' &&
+        showTouchControls &&
         !showLeaderboard &&
         !showDictionary &&
         !showTeacherMenu && (
-          <div className="hidden [@media(pointer:coarse)]:flex fixed bottom-4 inset-x-4 z-20 items-end justify-between pointer-events-none">
-            <div className="pointer-events-auto grid grid-cols-3 gap-1.5 w-36 h-36">
-              <div />
-              <button
-                type="button"
-                aria-label="Gerak ke atas"
-                onPointerDown={() => setTouchAxis(0, -1)}
-                onPointerUp={() => setTouchAxis(0, 0)}
-                onPointerLeave={() => setTouchAxis(0, 0)}
-                className="rounded-xl bg-[#0F1F16]/85 border border-[#C9A96E]/40 flex items-center justify-center text-[#F5F2EB] active:bg-[#2D6A4F]"
-              >
-                <ArrowUp className="w-5 h-5" />
-              </button>
-              <div />
-              <button
-                type="button"
-                aria-label="Gerak ke kiri"
-                onPointerDown={() => setTouchAxis(-1, 0)}
-                onPointerUp={() => setTouchAxis(0, 0)}
-                onPointerLeave={() => setTouchAxis(0, 0)}
-                className="rounded-xl bg-[#0F1F16]/85 border border-[#C9A96E]/40 flex items-center justify-center text-[#F5F2EB] active:bg-[#2D6A4F]"
-              >
-                <ArrowLeft className="w-5 h-5" />
-              </button>
-              <div />
-              <button
-                type="button"
-                aria-label="Gerak ke kanan"
-                onPointerDown={() => setTouchAxis(1, 0)}
-                onPointerUp={() => setTouchAxis(0, 0)}
-                onPointerLeave={() => setTouchAxis(0, 0)}
-                className="rounded-xl bg-[#0F1F16]/85 border border-[#C9A96E]/40 flex items-center justify-center text-[#F5F2EB] active:bg-[#2D6A4F]"
-              >
-                <ArrowRight className="w-5 h-5" />
-              </button>
-              <div />
-              <button
-                type="button"
-                aria-label="Gerak ke bawah"
-                onPointerDown={() => setTouchAxis(0, 1)}
-                onPointerUp={() => setTouchAxis(0, 0)}
-                onPointerLeave={() => setTouchAxis(0, 0)}
-                className="rounded-xl bg-[#0F1F16]/85 border border-[#C9A96E]/40 flex items-center justify-center text-[#F5F2EB] active:bg-[#2D6A4F]"
-              >
-                <ArrowDown className="w-5 h-5" />
-              </button>
-              <div />
-            </div>
-
-            <button
-              type="button"
-              aria-label="Tembak"
-              onPointerDown={() => {
-                touchFireTriggerRef.current = true;
-              }}
-              className="pointer-events-auto w-20 h-20 rounded-full bg-[#E5A93C]/90 border-2 border-[#FFFBEB]/60 text-[#111A14] font-display font-bold text-xs flex flex-col items-center justify-center gap-1 shadow-xl active:scale-95"
-            >
-              <Crosshair className="w-6 h-6" />
-              <span>Tembak</span>
-            </button>
-          </div>
+          <TouchControls
+            touchMoveVectorRef={touchMoveVectorRef}
+            touchFireHeldRef={touchFireHeldRef}
+            touchFireTriggerRef={touchFireTriggerRef}
+          />
         )}
 
       {/* Pause Modal */}

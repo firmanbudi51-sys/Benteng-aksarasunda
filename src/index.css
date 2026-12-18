@@ -19,6 +19,9 @@
     background-color: #0b1710;
     color: #f5f2eb;
     overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
   }
 }
 
