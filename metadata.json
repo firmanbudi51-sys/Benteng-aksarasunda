@@ -1,0 +1,6 @@
+{
+  "name": "Bénténg Aksara: Petualangan Tank Sunda",
+  "description": "Gim arcade edukasi 2D top-down untuk mengenal dan melatih pengenalan Aksara Sunda (Swara, Ngalagena, dan Rarangkén) di arena Tatar Sunda.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
